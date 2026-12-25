@@ -1,0 +1,464 @@
+{
+  "info": {
+    "name": "LedgerFlow",
+    "description": "Endpoints of the LedgerFlow banking platform, grouped by service. Folders marked 'planned' are not built yet.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0. Local infrastructure",
+      "description": "Quick checks for the Docker Compose stack.",
+      "item": [
+        {
+          "name": "Kafka UI - cluster status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{kafkaUiUrl}}/api/clusters",
+              "host": [
+                "{{kafkaUiUrl}}"
+              ],
+              "path": [
+                "api",
+                "clusters"
+              ]
+            },
+            "description": "Should list the local cluster with status online."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "1. Transfer Service (:7081) - built",
+      "description": "Accepts transfer requests and publishes transfer.requested to Kafka. Exists in the code today.",
+      "item": [
+        {
+          "name": "Create transfer (valid)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/transfers",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "transfers"
+              ]
+            },
+            "description": "Returns 202 Accepted with a transferId. The event is published to transfer.requested.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromAccount\": \"{{fromAccount}}\",\n  \"toAccount\": \"{{toAccount}}\",\n  \"amount\": 500.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 202 Accepted', function () { pm.response.to.have.status(202); });",
+                  "const json = pm.response.json();",
+                  "pm.test('Body has transferId and PENDING', function () {",
+                  "  pm.expect(json.transferId).to.be.a('string');",
+                  "  pm.expect(json.status).to.eql('PENDING');",
+                  "});",
+                  "pm.collectionVariables.set('transferId', json.transferId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create transfer (negative amount)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/transfers",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "transfers"
+              ]
+            },
+            "description": "Validation check: amount must be at least 0.01, so this should be rejected.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromAccount\": \"{{fromAccount}}\",\n  \"toAccount\": \"{{toAccount}}\",\n  \"amount\": -5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create transfer (missing fromAccount)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/transfers",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "transfers"
+              ]
+            },
+            "description": "Validation check: fromAccount is required.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"toAccount\": \"{{toAccount}}\",\n  \"amount\": 100\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Account Service (:7082) - planned, Day 2",
+      "description": "Consumes transfer.requested, moves money, publishes transfer.completed / transfer.failed. Not built yet.",
+      "item": [
+        {
+          "name": "Get balance (from account)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{accountUrl}}/api/accounts/{{fromAccount}}",
+              "host": [
+                "{{accountUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "{{fromAccount}}"
+              ]
+            },
+            "description": "Current balance of the sender."
+          },
+          "response": []
+        },
+        {
+          "name": "Get balance (to account)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{accountUrl}}/api/accounts/{{toAccount}}",
+              "host": [
+                "{{accountUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "{{toAccount}}"
+              ]
+            },
+            "description": "Current balance of the receiver."
+          },
+          "response": []
+        },
+        {
+          "name": "Get balance (unknown account)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{accountUrl}}/api/accounts/ACC0000",
+              "host": [
+                "{{accountUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "ACC0000"
+              ]
+            },
+            "description": "Should return 404."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Audit Service (:7084) - planned, Day 5",
+      "description": "Stores every event and offers a search API. Not built yet.",
+      "item": [
+        {
+          "name": "Search audit events by transferId",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{auditUrl}}/api/audit/events?transferId={{transferId}}",
+              "host": [
+                "{{auditUrl}}"
+              ],
+              "path": [
+                "api",
+                "audit",
+                "events"
+              ],
+              "query": [
+                {
+                  "key": "transferId",
+                  "value": "{{transferId}}"
+                }
+              ]
+            },
+            "description": "Shows everything that happened to one transfer."
+          },
+          "response": []
+        },
+        {
+          "name": "List recent audit events",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{auditUrl}}/api/audit/events",
+              "host": [
+                "{{auditUrl}}"
+              ],
+              "path": [
+                "api",
+                "audit",
+                "events"
+              ]
+            },
+            "description": "Latest events across all transfers."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4. Fraud Service (:7083) - planned, Day 6",
+      "description": "Rule-based fraud alerts, LLM explanations and a RAG policy assistant. Not built yet.",
+      "item": [
+        {
+          "name": "List fraud alerts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{fraudUrl}}/api/fraud/alerts",
+              "host": [
+                "{{fraudUrl}}"
+              ],
+              "path": [
+                "api",
+                "fraud",
+                "alerts"
+              ]
+            },
+            "description": "Alerts with a plain-English explanation."
+          },
+          "response": []
+        },
+        {
+          "name": "Ask the policy assistant",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{fraudUrl}}/api/assistant/ask",
+              "host": [
+                "{{fraudUrl}}"
+              ],
+              "path": [
+                "api",
+                "assistant",
+                "ask"
+              ]
+            },
+            "description": "RAG over the bank policy documents. Should answer with sources, or say it does not know.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"What is the daily transfer limit?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "5. API Gateway (:7080) - planned, Day 4",
+      "description": "Single entry point that routes to the services above. Not built yet.",
+      "item": [
+        {
+          "name": "Create transfer via gateway",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/transfers",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "transfers"
+              ]
+            },
+            "description": "Same as the transfer-service call, but through the gateway.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromAccount\": \"{{fromAccount}}\",\n  \"toAccount\": \"{{toAccount}}\",\n  \"amount\": 500.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get balance via gateway",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/accounts/{{fromAccount}}",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "{{fromAccount}}"
+              ]
+            },
+            "description": "Same as the account-service call, but through the gateway."
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "transferUrl",
+      "value": "http://localhost:7081"
+    },
+    {
+      "key": "accountUrl",
+      "value": "http://localhost:7082"
+    },
+    {
+      "key": "fraudUrl",
+      "value": "http://localhost:7083"
+    },
+    {
+      "key": "auditUrl",
+      "value": "http://localhost:7084"
+    },
+    {
+      "key": "gatewayUrl",
+      "value": "http://localhost:7080"
+    },
+    {
+      "key": "kafkaUiUrl",
+      "value": "http://localhost:9080"
+    },
+    {
+      "key": "fromAccount",
+      "value": "ACC1001"
+    },
+    {
+      "key": "toAccount",
+      "value": "ACC2002"
+    },
+    {
+      "key": "transferId",
+      "value": ""
+    }
+  ]
+}
