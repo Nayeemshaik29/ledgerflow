@@ -1,0 +1,4 @@
+CREATE DATABASE transfer_db;
+CREATE DATABASE account_db;
+CREATE DATABASE audit_db;
+CREATE DATABASE ai_db;
